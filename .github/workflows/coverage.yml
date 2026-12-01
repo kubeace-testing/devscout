@@ -1,0 +1,51 @@
+name: Coverage
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Run tests with coverage (JUnit + lcov)
+        run: >
+          npx vitest run --coverage
+          --coverage.reporter=lcov --coverage.reporter=text-summary
+          --reporter=default --reporter=junit --outputFile.junit=junit.xml
+
+      - name: Upload test results to DevGlimpse
+        if: ${{ !cancelled() && github.event.pull_request.head.repo.fork != true }}
+        env:
+          DEVGLIMPSE_INGEST_KEY: ${{ secrets.DEVGLIMPSE_INGEST_KEY }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          curl -sS --fail -X POST \
+            -H "Authorization: Bearer $DEVGLIMPSE_INGEST_KEY" \
+            -H "Content-Type: application/xml" \
+            --data-binary @junit.xml \
+            "https://api.devglimpse.com/ingest/test-results?provider=github-actions&repository=${{ github.repository }}&run_id=${{ github.run_id }}&attempt=${{ github.run_attempt }}&job=coverage&job_id=0&sha=${SHA}&branch=${BRANCH}"
+
+      - name: Upload coverage to DevGlimpse
+        if: ${{ !cancelled() && github.event.pull_request.head.repo.fork != true }}
+        env:
+          DEVGLIMPSE_INGEST_KEY: ${{ secrets.DEVGLIMPSE_INGEST_KEY }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          curl -sS --fail -X POST \
+            -H "Authorization: Bearer $DEVGLIMPSE_INGEST_KEY" \
+            -H "Content-Type: text/plain" \
+            --data-binary @coverage/lcov.info \
+            "https://api.devglimpse.com/ingest/coverage?provider=github-actions&repository=${{ github.repository }}&run_id=${{ github.run_id }}&attempt=${{ github.run_attempt }}&job=coverage&job_id=0&sha=${SHA}&branch=${BRANCH}&flag=unit"
