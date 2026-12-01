@@ -1,0 +1,39 @@
+name: Static analysis
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      # Not saved to package.json: only CI needs the SARIF formatter.
+      - name: Install ESLint SARIF formatter
+        run: npm install --no-save --no-audit --no-fund @microsoft/eslint-formatter-sarif@3.1.0
+
+      - name: Run ESLint (SARIF)
+        run: npx eslint . -f @microsoft/eslint-formatter-sarif -o results.sarif
+
+      - name: Upload SARIF to DevGlimpse
+        if: ${{ !cancelled() && github.event.pull_request.head.repo.fork != true }}
+        env:
+          DEVGLIMPSE_INGEST_KEY: ${{ secrets.DEVGLIMPSE_INGEST_KEY }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          curl -sS --fail -X POST \
+            -H "Authorization: Bearer $DEVGLIMPSE_INGEST_KEY" \
+            -H "Content-Type: application/sarif+json" \
+            --data-binary @results.sarif \
+            "https://api.devglimpse.com/ingest/sarif?provider=github-actions&repository=${{ github.repository }}&run_id=${{ github.run_id }}&attempt=${{ github.run_attempt }}&job=lint&job_id=0&sha=${SHA}&branch=${BRANCH}&category=eslint"
