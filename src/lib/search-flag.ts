@@ -6,3 +6,9 @@ export function rankResults(items: string[], query: string, newSearch: boolean):
   const hits = items.filter((i) => i.toLowerCase().includes(q));
   return newSearch ? hits.sort((a, b) => a.length - b.length) : hits;
 }
+
+// DEMO-20: exact matches rank first.
+export function exactFirst(items: string[], query: string): string[] {
+  const q = query.toLowerCase();
+  return [...items].sort((a, b) => Number(b.toLowerCase() === q) - Number(a.toLowerCase() === q));
+}
